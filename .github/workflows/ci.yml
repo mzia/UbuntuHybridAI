@@ -1,0 +1,85 @@
+name: "CI, Unit Tests & Ubuntu Packaging"
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python-unit-tests:
+    name: Python Engine Unit Tests (py${{ matrix.python-version }}, ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Python Backend & Dev Tools
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run Pytest Suite with Coverage
+        working-directory: backend
+        run: |
+          pytest -v --cov=ubuntuhybrid --cov-report=term-missing
+
+      - name: Lint with Ruff
+        working-directory: backend
+        run: |
+          ruff check ubuntuhybrid/ tests/
+
+      - name: Verify Zero-Dependency Unittest Runner
+        run: |
+          PYTHONPATH=backend python3 -m unittest discover -s backend/tests -v
+
+  ubuntu-deb-and-gtk4-check:
+    name: Ubuntu .deb Packaging & GTK4 Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install GTK4 & Libadwaita Runtime Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+
+      - name: Verify GTK4/Libadwaita GUI Module Import & Construction
+        run: |
+          PYTHONPATH=backend python3 -c "from ubuntuhybrid.gui import build_application; app = build_application(); assert app.get_application_id() == 'org.ubuntuhybridai.Studio'; print('GTK4/Adw OK')"
+
+      - name: Build & Inspect Ubuntu .deb Package
+        run: |
+          chmod +x scripts/build_deb.sh
+          ./scripts/build_deb.sh
+          dpkg-deb --info dist/ubuntuhybridai_*_all.deb
+          dpkg-deb --contents dist/ubuntuhybridai_*_all.deb
+          sha256sum -c dist/SHA256SUMS.txt
+
+      - name: Upload Ubuntu .deb Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UbuntuHybridAI-deb-package
+          path: dist/*
+          retention-days: 14

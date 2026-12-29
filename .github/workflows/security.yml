@@ -1,0 +1,142 @@
+name: "Security Scanning (Aikido, CodeQL, SAST, Dependency Review & PII Gate)"
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  codeql-sast:
+    name: GitHub CodeQL SAST (python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: python
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:python"
+
+  dependency-review:
+    name: GitHub Native Dependency Vulnerability Review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Dependency Review Action
+        uses: actions/dependency-review-action@v4
+        continue-on-error: true
+        with:
+          fail-on-severity: high
+
+      - name: Set up Python for pip-audit
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Audit Python Package Dependencies (pip-audit)
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip install -e .
+          pip-audit
+
+  python-bandit-and-pii-security-gate:
+    name: Bandit SAST & Privacy Gate PII Zero-Leak Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Bandit & Ruff
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit ruff
+
+      - name: Run Ruff Static Checks
+        run: ruff check backend/ubuntuhybrid/ backend/tests/
+
+      - name: Run Bandit SAST on Python Hybrid Engine
+        run: bandit -r backend/ubuntuhybrid -ll -ii
+
+      - name: Run Privacy Gate & Supply-Chain Zero-Leak Regression Suite
+        run: |
+          PYTHONPATH=backend python3 -m unittest \
+            backend/tests/test_guardian.py \
+            backend/tests/test_orchestrator.py \
+            backend/tests/test_model_security.py -v
+
+  aikido-security-gate:
+    name: Aikido Security PR Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository (Full History for PR Diff Gating)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Aikido Local Scanner PR Gate
+        env:
+          AIKIDO_KEY: ${{ secrets.AIKIDO_API_KEY || secrets.AIKIDO_CLIENT_API_KEY }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+        run: |
+          if [ -n "$AIKIDO_KEY" ]; then
+            echo "Running Aikido Local Scanner in PR gating mode (--fail-on high)..."
+            if [ "$IS_PR" = "true" ] && [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ]; then
+              docker run --rm \
+                -v "${GITHUB_WORKSPACE}:/repo" \
+                -w /repo \
+                aikidosecurity/local-scanner:latest \
+                scan /repo \
+                --apikey "$AIKIDO_KEY" \
+                --repositoryname "$REPO_NAME" \
+                --branchname "$BRANCH_NAME" \
+                --gating-mode pr \
+                --fail-on high \
+                --base-commit-id "$BASE_SHA" \
+                --head-commit-id "$HEAD_SHA"
+            else
+              docker run --rm \
+                -v "${GITHUB_WORKSPACE}:/repo" \
+                -w /repo \
+                aikidosecurity/local-scanner:latest \
+                scan /repo \
+                --apikey "$AIKIDO_KEY" \
+                --repositoryname "$REPO_NAME" \
+                --branchname "$BRANCH_NAME" \
+                --fail-on high
+            fi
+          else
+            echo "::warning title=Aikido API Key Not Configured::Set repository secret AIKIDO_API_KEY (or connect the Aikido PR Checks GitHub App) to enable cloud-synced Aikido Local Scanner gating. Running baseline secret verification now."
+            python3 scripts/secret_scan.py
+          fi

@@ -1,0 +1,50 @@
+.TH UBUNTUHYBRID 1 "December 2026" "UbuntuHybridAI 1.0.0" "User Commands"
+.SH NAME
+ubuntuhybrid, uh \- Hybrid Split-Compute AI Agentic CLI and Ubuntu Desktop Studio
+.SH SYNOPSIS
+.B ubuntuhybrid
+[\fIOPTIONS\fR] [\fICOMMAND\fR] [\fIARGS\fR...]
+.br
+.B ubuntuhybrid-gui
+.br
+.B ubuntuhybrid-daemon
+[\fB\-\-host\fR 127.0.0.1] [\fB\-\-port\fR 8765]
+.SH DESCRIPTION
+\fBUbuntuHybridAI\fR runs AI tasks either 100% locally on Ubuntu Linux (Ollama, llama.cpp,
+LM Studio, vLLM, LiteRT-LM) or in 4-Station Hybrid Mode protected by an on-device
+Privacy Gate (\fBPIIGuardian\fR) that scrubs PII and secrets before stateless cloud calls
+and restores real values locally.
+.SH SUBCOMMANDS
+.TP
+.B run \fIGOAL\fR
+Run a one-shot autonomous hybrid agent task inside the workspace.
+.TP
+.B gui
+Launch the native Ubuntu GTK 4 + Libadwaita Desktop Studio.
+.TP
+.B proxy [\-\-port 8765]
+Start a localhost OpenAI-compatible privacy proxy (\fI/v1/chat/completions\fR).
+.TP
+.B hardware
+Inspect Ubuntu CPU, RAM, GPU, NPU, thermal state, and local model budget.
+.TP
+.B benchmark
+Run a local inference benchmark.
+.TP
+.B inspect \fITEXT\fR
+Preview on-device PII detection, masking, and local restoration.
+.TP
+.B doctor
+Verify Ubuntu filesystem, GPU/NPU, Ollama, GTK4, and supply-chain readiness.
+.TP
+.B security [status|allow-hf|revoke-hf|audit|pin]
+Manage local model supply-chain protection and SHA-256 lockfile pins.
+.SH FILES
+.TP
+.I ~/.local/share/ubuntuhybridai/history/chat_history.json
+Local XDG prompt history (zero cloud retention).
+.TP
+.I ~/.config/ubuntuhybridai/security.json
+Model supply-chain security settings.
+.SH LICENSE
+MIT License.

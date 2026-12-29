@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=UbuntuHybridAI Studio
+GenericName=Hybrid Compute AI Studio
+Comment=Run local Ubuntu AI or hybrid cloud models protected by an on-device Privacy Gate
+Exec=ubuntuhybrid-gui
+Icon=ubuntuhybridai
+Terminal=false
+Categories=Development;Utility;Science;
+Keywords=AI;LLM;Privacy;Hybrid;Ollama;PII;
+StartupNotify=true
+StartupWMClass=org.ubuntuhybridai.Studio
