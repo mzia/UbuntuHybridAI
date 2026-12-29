@@ -108,7 +108,9 @@ def sanitize_local_model_dir(raw_dir: str) -> Optional[Path]:
     home_root = os.path.normpath(os.path.realpath(os.path.expanduser("~"))) + os.sep
     tmp_root = os.path.normpath(os.path.realpath(tempfile.gettempdir())) + os.sep
     normalized = os.path.normpath(os.path.realpath(os.path.expanduser(cleaned)))
-    if normalized.startswith(home_root) or normalized.startswith(tmp_root):
+    if normalized.startswith(home_root):
+        return Path(normalized)
+    if normalized.startswith(tmp_root):
         return Path(normalized)
     return None
 

@@ -19,7 +19,42 @@ _STOPWORDS = frozenset({
 })
 
 _TOKEN_RE = re.compile(r"[a-z0-9_@.\-]{2,}")
-_SECTION_RE = re.compile(r"^---\s+(.+?)\s+---\s*$", re.MULTILINE)
+
+
+def _split_sections(raw: str, default_label: str) -> List[tuple[str, str]]:
+    """Linear O(N) parser for `--- section label ---` delimiters (immune to ReDoS)."""
+    sections: List[tuple[str, str]] = []
+    current_label: Optional[str] = None
+    current_lines: List[str] = []
+
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if (
+            len(stripped) > 6
+            and stripped.startswith("---")
+            and stripped.endswith("---")
+            and stripped[3:4].isspace()
+            and stripped[-4:-3].isspace()
+        ):
+            inner = stripped[3:-3].strip()
+            if inner:
+                if current_label is not None:
+                    body = "\n".join(current_lines).strip()
+                    if body:
+                        sections.append((current_label, body))
+                current_label = inner
+                current_lines = []
+                continue
+        current_lines.append(line)
+
+    if current_label is not None:
+        body = "\n".join(current_lines).strip()
+        if body:
+            sections.append((current_label, body))
+
+    if not sections:
+        sections.append((default_label, raw))
+    return sections
 
 
 def _tokenize(text: str) -> List[str]:
@@ -69,18 +104,7 @@ class LocalWorkspaceRAG:
         if not raw:
             return 0
 
-        matches = list(_SECTION_RE.finditer(raw))
-        sections: List[tuple[str, str]] = []
-        if matches:
-            for idx, match in enumerate(matches):
-                label = match.group(1).strip() or default_label
-                start = match.end()
-                end = matches[idx + 1].start() if idx + 1 < len(matches) else len(raw)
-                body = raw[start:end].strip()
-                if body:
-                    sections.append((label, body))
-        else:
-            sections.append((default_label, raw))
+        sections = _split_sections(raw, default_label)
 
         chunk_counter = 0
         total_tokens = 0
