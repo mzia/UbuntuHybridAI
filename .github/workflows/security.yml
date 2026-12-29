@@ -1,0 +1,24 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  sast-and-privacy-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Ruff and Bandit
+        run: pip install ruff bandit
+      - name: Lint with Ruff
+        run: ruff check backend/ubuntuhybrid/ backend/tests/
+      - name: SAST with Bandit
+        run: bandit -r backend/ubuntuhybrid -ll -ii
+      - name: Privacy Gate Zero-PII-Leak Regression Suite
+        run: PYTHONPATH=backend python3 -m unittest backend/tests/test_guardian.py backend/tests/test_orchestrator.py -v
