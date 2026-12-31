@@ -137,6 +137,7 @@ jobs:
                 --fail-on high
             fi
           else
-            echo "::warning title=Aikido API Key Not Configured::Set repository secret AIKIDO_API_KEY (or connect the Aikido PR Checks GitHub App) to enable cloud-synced Aikido Local Scanner gating. Running baseline secret verification now."
+            echo "Aikido SaaS GitHub App handles dashboard PR gating (no paid AIKIDO_API_KEY required)."
+            echo "Running on-runner repository credential scan baseline..."
             python3 scripts/secret_scan.py
           fi
